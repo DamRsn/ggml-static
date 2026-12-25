@@ -17,10 +17,10 @@ They apply to every library in the build that uses ggml.
 
 | Option | Default | Effect |
 |---|---|---|
-| `GGS_METAL` | `ON` on Apple | Builds the Metal backend. |
+| `GGS_METAL` | `ON` on Apple Silicon | Builds the Metal backend. `OFF` on Intel Macs ([Metal](#metal)). |
 | `GGS_METAL_PRECOMPILED` | `ON` with Metal | Compiles the Metal shaders into `.metallib` files at build time, which the executable ships. `OFF` embeds the shader source and compiles it at run time ([Metal](#metal)). |
 | `GGS_METAL_CLASS` | `GgmlStaticMetalClass` | The name of ggml's Objective-C class ([Metal](#metal)). |
-| `GGS_VULKAN` | `ON` elsewhere, when the Vulkan SDK is found | Builds the Vulkan backend ([Vulkan](#vulkan)). |
+| `GGS_VULKAN` | `ON` outside Apple platforms, when the Vulkan SDK is found | Builds the Vulkan backend ([Vulkan](#vulkan)). |
 | `GGS_CPU_VARIANTS` | `OFF` | Builds `ggml-cpu` once per x86-64 level and picks one at run time ([CPU variants](#cpu-variants)). |
 | `GGS_NATIVE` | `OFF` | Tunes the build for the machine it is compiled on (ggml's `GGML_NATIVE`). For local benchmarking only: the binary may crash on other CPUs. |
 | `GGS_GGML_FP32_ACCUM` | `ON` | On ARM, `ggml-cpu` sums F16 matmuls in fp32 instead of fp16. See below. |
@@ -57,6 +57,12 @@ pinned commit.
   results.
 
 ## Metal
+
+**Intel Macs.** `GGS_METAL` is off by default when the target architecture is
+x86_64, so the CPU is the only device. Transcription models have given wrong
+notes on AMD GPUs there, and the cause isn't known. `-DGGS_METAL=ON` builds the
+backend anyway. A build tree configured with Metal on keeps it on: configure a
+new one, or pass `-DGGS_METAL=OFF`.
 
 The shaders reach the GPU in one of two ways, chosen by
 `GGS_METAL_PRECOMPILED`.

@@ -116,9 +116,16 @@ if(NOT GGS_NATIVE)
     endforeach()
 endif()
 
-# Metal, on Apple platforms only. Without a Metal device, Auto runs on the CPU.
+# Metal, on Apple Silicon only: models give wrong results on the GPUs of Intel
+# Macs. Without a Metal device, Auto runs on the CPU.
 # How the shaders are shipped: docs/BUILDING.md#metal.
-if(APPLE)
+if(CMAKE_OSX_ARCHITECTURES)
+    set(GGS_TARGET_ARCH ${CMAKE_OSX_ARCHITECTURES})
+else()
+    set(GGS_TARGET_ARCH ${CMAKE_SYSTEM_PROCESSOR})
+endif()
+
+if(APPLE AND NOT GGS_TARGET_ARCH STREQUAL "x86_64")
     set(GGS_METAL_DEFAULT ON)
 else()
     set(GGS_METAL_DEFAULT OFF)
@@ -153,7 +160,7 @@ else()
     set(GGML_METAL OFF CACHE BOOL "" FORCE)
 endif()
 
-# Vulkan, everywhere Metal is not. Needs the SDK's headers and glslc at build
+# Vulkan, everywhere but on Apple platforms. Needs the SDK's headers and glslc at build
 # time, so it defaults on only when the SDK is found.
 if(APPLE)
     set(GGS_VULKAN_DEFAULT OFF)
