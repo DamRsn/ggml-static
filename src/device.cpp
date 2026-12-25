@@ -309,9 +309,20 @@ namespace
             reason = reasonOf(std::current_exception());
         }
 
-        logMessage(LogLevel::Warn, LOG_SOURCE, "failed to initialise " + reg.devices[inIndex].name + ": " + reason);
+        const std::string message = "failed to initialise " + reg.devices[inIndex].name + ": " + reason;
+        logMessage(LogLevel::Warn, LOG_SOURCE, message);
         failedHandles().emplace(handle, reason);
-        return std::unexpected(reason);
+        return std::unexpected(message);
+    }
+
+    /** Creating a CPU backend only allocates. Call after `requireCpuBackend`. */
+    ggml_backend_t createCpuBackend()
+    {
+        if (ggml_backend_t backend = ggml_backend_cpu_init(); backend != nullptr) {
+            return backend;
+        }
+
+        throw Exception(Error::OutOfMemory, "failed to initialise the CPU backend");
     }
 
 } // namespace
@@ -421,22 +432,6 @@ InitialisedBackend initBackend(std::optional<std::size_t> inDevice, const Suppor
                                         : std::string();
     };
 
-    const auto init = [&](std::size_t inIndex) -> std::expected<ggml_backend_t, std::string> {
-        if (reg.handles[inIndex] == nullptr) {
-            if (ggml_backend_t backend = ggml_backend_cpu_init(); backend != nullptr) {
-                return backend;
-            }
-
-            return std::unexpected(std::string("failed to initialise the CPU backend"));
-        }
-
-        if (auto backend = initGpu(inIndex); backend.has_value()) {
-            return backend;
-        } else {
-            return std::unexpected("failed to initialise " + reg.devices[inIndex].name + ": " + backend.error());
-        }
-    };
-
     if (inDevice.has_value()) {
         const std::size_t index = *inDevice;
 
@@ -448,7 +443,11 @@ InitialisedBackend initBackend(std::optional<std::size_t> inDevice, const Suppor
             throw Exception(Error::DeviceUnavailable, reason);
         }
 
-        if (auto backend = init(index); backend.has_value()) {
+        if (index == cpu) {
+            return {createCpuBackend(), reg.devices[cpu]};
+        }
+
+        if (auto backend = initGpu(index); backend.has_value()) {
             return {*backend, reg.devices[index]};
         } else {
             throw Exception(Error::DeviceUnavailable, backend.error());
@@ -472,7 +471,7 @@ InitialisedBackend initBackend(std::optional<std::size_t> inDevice, const Suppor
             break;
         }
 
-        if (auto backend = init(i); backend.has_value()) {
+        if (auto backend = initGpu(i); backend.has_value()) {
             return {*backend, reg.devices[i]};
         } else {
             fallback = backend.error();
@@ -488,11 +487,7 @@ InitialisedBackend initBackend(std::optional<std::size_t> inDevice, const Suppor
         throw Exception(Error::DeviceUnavailable, reason);
     }
 
-    if (auto backend = init(cpu); backend.has_value()) {
-        return {*backend, reg.devices[cpu]};
-    }
-
-    throw Exception(Error::OutOfMemory, "failed to initialise the CPU backend");
+    return {createCpuBackend(), reg.devices[cpu]};
 }
 
 ggml_backend_t initSecondBackend(ggml_backend_t inBackend)
@@ -517,12 +512,7 @@ ggml_backend_t initCpuBackend()
 {
     installLogHook();
     requireCpuBackend();
-
-    if (ggml_backend_t backend = ggml_backend_cpu_init(); backend != nullptr) {
-        return backend;
-    }
-
-    throw Exception(Error::OutOfMemory, "failed to initialise the CPU backend");
+    return createCpuBackend();
 }
 
 } // namespace ggs

@@ -61,6 +61,8 @@ std::vector<std::optional<DeviceSupport>> checkDeviceSupport(std::optional<std::
  * devices it tries. Naming a device that cannot run the model or fails to
  * initialise throws `Error::DeviceUnavailable`. Auto passes over the GPUs that
  * lack an op, tries one GPU, and falls back to the CPU if it does not start.
+ * For the CPU, a failure to initialise throws `Error::OutOfMemory`, and a CPU
+ * no variant supports `Error::UnsupportedCpu`.
  *
  * @param inDevice An index into `availableDevices()`, or empty for Auto.
  * @return A backend the caller owns, and the device it runs on.
@@ -73,7 +75,7 @@ InitialisedBackend initBackend(std::optional<std::size_t> inDevice, const Suppor
  */
 ggml_backend_t initSecondBackend(ggml_backend_t inBackend);
 
-/** @return A CPU backend the caller owns. */
+/** @return A CPU backend the caller owns. Throws as `initBackend` does for the CPU. */
 ggml_backend_t initCpuBackend();
 
 } // namespace ggs

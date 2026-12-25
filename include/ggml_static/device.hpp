@@ -65,9 +65,10 @@ std::vector<Device> availableDevices();
 std::size_t autoDevice(std::span<const Device> inDevices);
 
 /**
- * The device Auto runs a model on, as far as `inSupport` knows: as `autoDevice(inDevices)`, passing over the GPUs that cannot run an
- * op, and the CPU when the GPU it would try could not be created. A GPU not
- * checked counts as able to run the model.
+ * The device Auto runs a model on, as far as `inSupport` knows: as
+ * `autoDevice(inDevices)`, passing over the GPUs that cannot run an op, and the
+ * CPU when the GPU it would try could not be created. A GPU not checked counts
+ * as able to run the model.
  *
  * @param inDevices A list from `availableDevices`.
  * @param inSupport What the model library's check of the devices found, one

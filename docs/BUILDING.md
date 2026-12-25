@@ -24,7 +24,7 @@ They apply to every library in the build that uses ggml.
 | `GGS_CPU_VARIANTS` | `OFF` | Builds `ggml-cpu` once per x86-64 level and picks one at run time ([CPU variants](#cpu-variants)). |
 | `GGS_NATIVE` | `OFF` | Tunes the build for the machine it is compiled on (ggml's `GGML_NATIVE`). For local benchmarking only: the binary may crash on other CPUs. |
 | `GGS_GGML_FP32_ACCUM` | `ON` | On ARM, `ggml-cpu` sums F16 matmuls in fp32 instead of fp16. See below. |
-| `GGS_LLAMAFILE` | `OFF` | Uses ggml's llamafile matmul kernels on the CPU. They round differently, so check each library's results before turning them on. |
+| `GGS_LLAMAFILE` | `ON` | Uses ggml's llamafile kernels for matrix products on the CPU. They are faster, and round differently from ggml's other kernels. On ARM, F16 weights use them only with `GGS_GGML_FP32_ACCUM` on. |
 
 The build always makes ggml static and turns OpenMP, Accelerate and BLAS off.
 Static archives and OpenMP are checked after the fetch.
@@ -36,8 +36,9 @@ fp16 (`GGML_F16_VEC` maps to `float16x8_t`). The flag undefines
 `__ARM_FEATURE_FP16_VECTOR_ARITHMETIC` for the `ggml-cpu` target. Those
 kernels then use their fp32 fallbacks: F16 weights, fp32 sums.
 
-It costs CPU throughput and has no effect on Metal or Vulkan. A library whose
-CPU test tolerances assume fp32 sums needs it on.
+It also lets F16 weights use the `GGS_LLAMAFILE` kernels, which sum in fp32 too.
+It has no effect on Metal or Vulkan. A library whose CPU test tolerances assume
+fp32 sums needs it on.
 
 The `-U` has to come after ggml's own `-mcpu=...+fp16`. With it applied,
 `ggml_cpu_has_fp16_va()` returns 0. A ggml update can reorder the flags, so
@@ -66,9 +67,9 @@ The shaders reach the GPU in one of two ways, chosen by
 - **`OFF`: compiled at run time.** The shader source is embedded in the binary
   and compiled when Metal is first initialised. macOS caches the result per
   host application. On a cache miss (the first run in each application, and
-  again after an OS update or a ggml update) this takes about 20 s. It happens
-  in the process's first device enumeration, `availableDevices()` or the first
-  load, and neither can be cancelled during it.
+  again after an OS update or a ggml update) this is slow. It happens in the
+  process's first device enumeration, `availableDevices()` or the first load,
+  and neither can be cancelled during it.
 
 **Building.** Needs Xcode's Metal toolchain; configuring fails without it:
 
@@ -79,8 +80,7 @@ xcodebuild -downloadComponent MetalToolchain
 `default.metallib` is built for `CMAKE_OSX_DEPLOYMENT_TARGET`. The tensor API
 kernels in `ggml-tensor.metallib` need macOS 26 and run only on M5-class GPUs.
 With an older SDK the file is not built, configuring warns, and those GPUs use
-ggml's other kernels. The files come to about 15 MB, and the build compiles
-the flash-attention kernels for about 18 s.
+ggml's other kernels.
 
 **Shipping.** ggml looks for `default.metallib` in the `Resources` of the bundle
 that contains its code, then next to the running executable. After
@@ -114,8 +114,10 @@ Three ways to build `ggml-cpu` for x86-64:
   build machine. For local benchmarking only.
 - **CPU variants** (`GGS_CPU_VARIANTS`). For shipped Windows, Linux
   and macOS Intel builds.
-- **Fixed baseline**, with both off. For a shipped x86-64 build without the
-  LLVM tools the variants need.
+- **Compiler flags**, with both off. `ggml-cpu` gets the instruction sets of the
+  compiler flags, as any other code: the compiler's default, or what the project
+  adds, e.g. `-march=x86-64-v3` or `/arch:AVX2`. The default runs on every
+  x86-64 CPU and is slow: without F16C, F16 weights are converted in software.
 
 ### CPU variants
 
@@ -171,15 +173,9 @@ Checks, all failing the build:
   above the variant's level.
 - **On request.** `cmake --build <dir> --target ggs_check_cpu_baseline`
   disassembles every other archive, ggml-vulkan's and those a library adds with
-  `ggs_check_cpu_baseline(<target>...)` included, and fails on any instruction above `x86-64-v2`. It needs a build without
-  LTO, and fails on LTO bitcode, which has no machine code to check.
-
-### Fixed baseline
-
-With `GGS_NATIVE` and `GGS_CPU_VARIANTS` both off, x86 builds
-target Ivy Bridge: SSE4.2, AVX and F16C on; AVX2, FMA and BMI2 off. These are
-pinned, and configuring fails if AVX2, FMA, BMI2 or AVX-512 reach ggml's
-compile flags; ggml would otherwise enable all six when native tuning is off.
+  `ggs_check_cpu_baseline(<target>...)` included, and fails on any instruction
+  above `x86-64-v2`. It needs a build without LTO, and fails on LTO bitcode,
+  which has no machine code to check.
 
 ## Vulkan
 

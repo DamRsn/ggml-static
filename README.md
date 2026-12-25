@@ -10,8 +10,8 @@ ggml-static does this once:
 
 - ggml, pinned by commit and built as static libraries with fixed settings
 - the list of compute devices, and the choice of one
-- on x86-64, several builds of the CPU backend, with the best one the CPU
-  supports chosen at run time
+- on x86-64, optionally several builds of the CPU backend, with the best one the
+  CPU supports chosen at run time (`GGS_CPU_VARIANTS`)
 - Metal shaders compiled at build time, and a check for the Vulkan loader before
   it is used
 - one log callback
@@ -71,6 +71,14 @@ another API version than the library was written for.
 Create backends with `<ggml_static/backend.hpp>` only, and never through ggml's
 global registry: without a Vulkan loader, the registry crashes the process on
 Windows and Linux.
+
+Of `ggml-cpu`'s own functions, call only these. A build with
+`GGS_CPU_VARIANTS` has no others, and fails to link:
+
+- `ggml_backend_cpu_init`, `ggml_backend_cpu_reg`, `ggml_backend_is_cpu`
+- `ggml_backend_cpu_set_n_threads`, `ggml_backend_cpu_set_abort_callback`,
+  `ggml_backend_cpu_set_threadpool`
+- `ggml_threadpool_new`, `ggml_threadpool_free`
 
 To work on both at once, configure the library with
 `-DFETCHCONTENT_SOURCE_DIR_GGML_STATIC=/path/to/ggml-static`.

@@ -70,7 +70,7 @@ endif()
 #
 # Pinned by full commit. To use a local checkout instead, configure with
 #   -DFETCHCONTENT_SOURCE_DIR_GGML=/path/to/ggml
-set(GGS_GGML_COMMIT 00a8bf6f22f67e9ed7e8da10361732777b54e2ec)   # v1.2.0 + Metal fixes (private buffers, copies, matrix products) and the ARM F16 x F32 kernel
+set(GGS_GGML_COMMIT 5bc17c9d1a47f40804b7e3023c2c09b2bdeb0a5f)   # v1.2.0 + Metal fixes (private buffers, copies, matrix products)
 
 # No Accelerate/BLAS: ggml-blas is only reached through a backend scheduler, and
 # a model here runs on a single backend.
@@ -83,10 +83,9 @@ set(GGML_BLAS        OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP      OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP      OFF)
 
-# ggml's own default depends on the build. The kernels change the rounding of
-# F32 and F16 products, so a library that was validated without them must be
-# checked again before an app turns them on.
-option(GGS_LLAMAFILE "Use ggml's llamafile matmul kernels on the CPU" OFF)
+# ggml's own default is off when it is not the top-level project. On ARM, F16
+# weights reach these kernels only with GGS_GGML_FP32_ACCUM on.
+option(GGS_LLAMAFILE "Use ggml's llamafile matmul kernels on the CPU" ON)
 set(GGML_LLAMAFILE   ${GGS_LLAMAFILE} CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE   ${GGS_LLAMAFILE})
 
@@ -106,32 +105,16 @@ if(GGS_CPU_VARIANTS AND GGS_NATIVE)
                         "instruction sets. Turn one of them off.")
 endif()
 
-# x86 instruction sets for ggml-cpu. Normal variable as well as cache (CMP0077),
-# and checked after the fetch. Ignored on ARM, and left to ggml when native.
-if(GGS_NATIVE)
-    set(GGS_X86_FEATURES_ON)
-    set(GGS_X86_FEATURES_OFF)
-elseif(GGS_CPU_VARIANTS)
-    # None: the variants add their own on top of ggml-cpu's compile flags.
-    set(GGS_X86_FEATURES_ON)
-    set(GGS_X86_FEATURES_OFF GGML_SSE42 GGML_AVX GGML_F16C GGML_AVX2 GGML_BMI2 GGML_FMA GGML_AVX_VNNI
-        GGML_AVX512 GGML_AVX512_VBMI GGML_AVX512_VNNI GGML_AVX512_BF16 GGML_AMX_TILE GGML_AMX_INT8 GGML_AMX_BF16)
-else()
-    # Ivy Bridge, the oldest CPU in a Mac that boots macOS 11. With native off,
-    # ggml would otherwise enable AVX2, BMI2 and FMA too.
-    set(GGS_X86_FEATURES_ON GGML_SSE42 GGML_AVX GGML_F16C)
-    set(GGS_X86_FEATURES_OFF GGML_AVX2 GGML_BMI2 GGML_FMA)
+# With native off, ggml would enable SSE4.2 to AVX2, FMA, F16C and BMI2 on x86.
+# Off, so that the instruction set is the one of the compiler flags, and the CPU
+# variants add their own. Normal variable as well as cache (CMP0077).
+if(NOT GGS_NATIVE)
+    foreach(GGS_X86_FEATURE SSE42 AVX F16C AVX2 BMI2 FMA AVX_VNNI AVX512 AVX512_VBMI AVX512_VNNI AVX512_BF16
+            AMX_TILE AMX_INT8 AMX_BF16)
+        set(GGML_${GGS_X86_FEATURE} OFF CACHE BOOL "" FORCE)
+        set(GGML_${GGS_X86_FEATURE} OFF)
+    endforeach()
 endif()
-
-foreach(GGS_X86_FEATURE ${GGS_X86_FEATURES_ON})
-    set(${GGS_X86_FEATURE} ON CACHE BOOL "" FORCE)
-    set(${GGS_X86_FEATURE} ON)
-endforeach()
-
-foreach(GGS_X86_FEATURE ${GGS_X86_FEATURES_OFF})
-    set(${GGS_X86_FEATURE} OFF CACHE BOOL "" FORCE)
-    set(${GGS_X86_FEATURE} OFF)
-endforeach()
 
 # Metal, on Apple platforms only. Without a Metal device, Auto runs on the CPU.
 # How the shaders are shipped: docs/BUILDING.md#metal.
@@ -267,18 +250,6 @@ foreach(GGS_OMP_TARGET ggml-base ggml-cpu)
         endif()
     endif()
 endforeach()
-
-# And for the x86 instruction set, read from the compile line. No match on ARM.
-# The CPU variants check their own (cmake/cpu_variants.cmake).
-if(TARGET ggml-cpu AND NOT GGS_CPU_VARIANTS AND NOT GGS_NATIVE)
-    get_target_property(GGS_CPU_FLAGS ggml-cpu COMPILE_OPTIONS)
-
-    if(GGS_CPU_FLAGS MATCHES "-mavx2|-mfma|-mbmi2|-mavx512|/arch:AVX2|/arch:AVX512")
-        message(FATAL_ERROR
-            "ggml-cpu compiles with ${GGS_CPU_FLAGS}. The x86_64 build targets Ivy Bridge, the "
-            "oldest CPU in a Mac that boots macOS 11, and AVX2, BMI2, FMA and AVX-512 all fault there.")
-    endif()
-endif()
 
 # On ARM with fp16 vector arithmetic, ggml's F16 matmul kernels sum in fp16
 # (GGML_F16_VEC is float16x8_t); the CPU test tolerances assume fp32 sums.
